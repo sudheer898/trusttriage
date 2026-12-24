@@ -3,7 +3,7 @@
 SOC analysts spend much of their day closing false alarms, and they rarely trust an AI that cannot explain itself.
 TrustTriage gives every alert a verdict, a probability and its reasons, and **sends every uncertain case to a human**.
 
-### ▶ [Open the live demo](https://sudheer898.github.io/trusttriage/)
+### ▶ [Open the live demo](https://sudheer898.github.io/trusttriage/docs/)
 
 > All alerts and sign-ins are **synthetic**. No real SOC data is used.
 
