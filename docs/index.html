@@ -225,11 +225,11 @@ const NAME={AUTO_CLOSE:'Auto-closed',HUMAN_REVIEW:'Analyst review',ESCALATE:'Esc
 const CTX={hour:'Hour',src_ip_reputation:'IP abuse score',new_country:'New country',vpn_ip:'Corporate VPN',failed_logins:'Failed logins',mfa_denies:'MFA denials',bytes_out_mb:'Data out (MB)',parent_process:'Parent process',vt_detections:'VirusTotal hits',change_ticket_open:'Change ticket',asset_criticality:'Asset criticality',user_prior_alerts_30d:'User alerts 30d',related_alerts_24h:'Related alerts 24h'};
 
 const G=(()=>{const el=$('#globe'),HEX={AUTO_CLOSE:0x2fe28a,HUMAN_REVIEW:0xffb020,ESCALATE:0xff3b3b},CSSC={AUTO_CLOSE:'#2fe28a',HUMAN_REVIEW:'#ffb020',ESCALATE:'#ff3b3b'};
-  const src={};let marks=[],arcs=[],ok=typeof THREE!=='undefined';
+  const src={};let marks=[],arcs=[],ok=typeof THREE!=='undefined'&&(()=>{try{const c=document.createElement('canvas');return!!(c.getContext('webgl')||c.getContext('experimental-webgl'))}catch(e){return false}})();
   const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const srcList=()=>{const top=Object.entries(src).sort((x,y)=>y[1].n-x[1].n).slice(0,8);
     $('#srcs').innerHTML=top.length?top.map(([c,v])=>`<li><span>${esc(c)}</span><span class="num">${v.n} · <b style="color:#ff3b3b">${v.ESCALATE}</b> esc</span><span class="sb">${['AUTO_CLOSE','HUMAN_REVIEW','ESCALATE'].map(k=>`<i style="width:${v[k]/v.n*100}%;background:${CSSC[k]}"></i>`).join('')}</span></li>`).join(''):'<li class="num">No alerts yet</li>'};
-  if(!ok){el.insertAdjacentHTML('beforeend','<p style="padding:20px">3D view could not load.</p>');return{add:(a)=>{const c=a.geo[0];src[c]=src[c]||{n:0,AUTO_CLOSE:0,HUMAN_REVIEW:0,ESCALATE:0};src[c].n++;src[c][a.d]++;srcList()},clear:()=>{for(const k in src)delete src[k];srcList()}}}
+  if(!ok){el.insertAdjacentHTML('beforeend','<p style="padding:20px">The 3D globe needs WebGL, which this browser does not offer. The rest of the demo works.</p>');return{add:(a)=>{const c=a.geo[0];src[c]=src[c]||{n:0,AUTO_CLOSE:0,HUMAN_REVIEW:0,ESCALATE:0};src[c].n++;src[c][a.d]++;srcList()},clear:()=>{for(const k in src)delete src[k];srcList()}}}
   const R=1,scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,.1,100);cam.position.set(0,0.3,4.1);cam.lookAt(0,0,0);
   const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));el.prepend(ren.domElement);
   const world=new THREE.Group();scene.add(world);
