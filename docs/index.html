@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrustTriage live demo</title>
+<meta name="claude:search" content="A live demo of TrustTriage, an explainable AI alert triage tool for security operations centre analysts. Simulated alerts stream through a rules filter and a machine learning model and land in auto-closed, analyst review or escalated bins. Click any alert to see its attack probability, the reasons behind the verdict and give analyst feedback. A glowing 3D hologram globe shows where each alert comes from, with arcs to the SOC coloured by decision. Also shows identity attack detections and model results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#111,#eceef0);--mute:light-dark(#5c6067,#9aa0a8);--line:light-dark(#c9ccd1,#33363b);--acc:#ff4f00;--ok:light-dark(#1f7a4d,#4cc38a);--warn:light-dark(#a86400,#f0b44c);--bad:light-dark(#c0271b,#ff6b5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:600;line-height:1.08;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px;padding:0 16px}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.num{font-family:'Geist Mono',monospace;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--mute)}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:28px 0 8px}
+header h1{font-size:clamp(32px,5vw,50px)}
+header p{margin:10px 0 0;max-width:68ch;color:var(--mute)}
+header p b{color:var(--ink)}
+</style>
+<header class="wrap">
+  <h1>TrustTriage, live</h1>
+  <p>Alerts stream in one by one. <b>Rules</b> close known false alarms, the <b>model</b> scores the rest, and each alert lands in one of three bins. Click any alert to see why.</p>
+  <p class="note">Simulated SOC alerts from a held-out test period (synthetic data). Built by Jogi Sudheer Reddy.</p>
+</header>
+
+<style>
+.flow{display:grid;grid-template-columns:1fr 1fr 1fr 1.4fr;gap:14px;align-items:stretch;margin-top:18px}
+.node{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;transition:border-color .25s,box-shadow .25s}
+.node h3{font-size:15px}.node .note{margin-top:4px}
+.node.on{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 25%,transparent)}
+.node .big{font-size:clamp(28px,4vw,40px);margin-top:8px}
+.chip{display:inline-flex;gap:6px;align-items:center;margin-top:10px;padding:4px 10px;border-radius:999px;background:var(--bg);font-size:13px;border:1px solid var(--line);max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bins{display:grid;gap:10px}
+.bin{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;transition:background .3s}
+.bin.hit{background:color-mix(in srgb,var(--c) 18%,var(--card))}
+.bin b{font-size:15px;font-weight:600}.bin .num{font-size:26px}
+.bin small{display:block;color:var(--mute);font-size:13px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0}
+.ctl .on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ctl .note{margin-left:auto}
+@media(max-width:820px){.flow{grid-template-columns:1fr 1fr}.bins{grid-column:1/-1}}
+</style>
+<section class="wrap">
+  <div class="flow">
+    <div class="node" id="nIn"><h3>Incoming alert</h3><div class="note">from SIEM / EDR</div><div class="big num" id="cIn">0</div><div class="chip" id="chip">waiting…</div></div>
+    <div class="node" id="nRules"><h3>1. Rules filter</h3><div class="note">known false alarms, with a safety override</div><div class="big num" id="cRules">0</div><div class="note">closed by rules</div></div>
+    <div class="node" id="nModel"><h3>2. ML model + SHAP</h3><div class="note">P(attack) and the reasons</div><div class="big num" id="cModel">0</div><div class="note">scored by model</div></div>
+    <div class="bins">
+      <div class="bin" id="bAUTO_CLOSE" style="--c:var(--ok)"><div><b>Auto-closed</b><small>no analyst time</small></div><div class="num" id="kAUTO_CLOSE">0</div></div>
+      <div class="bin" id="bHUMAN_REVIEW" style="--c:var(--warn)"><div><b>Analyst review</b><small>model unsure</small></div><div class="num" id="kHUMAN_REVIEW">0</div></div>
+      <div class="bin" id="bESCALATE" style="--c:var(--bad)"><div><b>Escalated</b><small>likely real attack</small></div><div class="num" id="kESCALATE">0</div></div>
+    </div>
+  </div>
+  <div class="ctl">
+    <button id="play" class="on">Pause</button>
+    <button data-s="1" class="sp on">1×</button><button data-s="4" class="sp">4×</button><button data-s="15" class="sp">15×</button>
+    <button id="reset">Reset</button>
+    <span class="note" id="share">Queue handled automatically: –</span>
+  </div>
+</section>
+
+<style>
+.holo{background:#05090d;color:#d8f7ff;padding:34px 0;margin-bottom:28px}
+.holo h2{font-size:clamp(24px,3.2vw,34px);color:#e9fcff}
+.holo p.lead{margin:8px 0 0;color:#8fb8c4;max-width:70ch}
+.hg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:22px;margin-top:18px;align-items:start}
+@media(max-width:900px){.hg{grid-template-columns:1fr}}
+#globe{position:relative;height:min(560px,92vw);border-radius:16px;overflow:hidden;background:radial-gradient(circle at 50% 50%,#0b2a35 0,#05090d 68%);cursor:grab;touch-action:pan-y}
+#globe:active{cursor:grabbing}
+#globe::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,229,255,.05) 0 1px,transparent 1px 4px)}
+#globe canvas{display:block}
+.gtag{position:absolute;left:14px;bottom:12px;font:500 13px Geist Mono,monospace;color:#7fe9ff;pointer-events:none}
+#gpop{position:absolute;right:14px;top:12px;font-size:13px;background:rgba(5,9,13,.8);border:1px solid #155667;border-radius:8px;padding:6px 10px;color:#d8f7ff;pointer-events:none;max-width:70%}
+.leg{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;margin-bottom:14px}
+.leg span::before{content:'';display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--c);margin-right:7px;box-shadow:0 0 8px var(--c)}
+.srcs h3{font-size:16px;margin-bottom:8px;color:#e9fcff}
+#srcs{list-style:none;padding:0;margin:0;display:grid;gap:7px}
+#srcs li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:14px}
+#srcs .sb{grid-column:1/-1;display:flex;height:7px;border-radius:4px;overflow:hidden;background:#0e1a20}
+#srcs .sb i{display:block;height:100%}
+#srcs .num{color:#8fb8c4;font-size:13px}
+.holo .note{color:#6f97a3}
+</style>
+<section class="holo">
+  <div class="wrap">
+    <h2>Where the alerts come from</h2>
+    <p class="lead">Each alert flies from its source to the SOC in Angers, coloured by its decision. Drag the globe to turn it.</p>
+    <div class="hg">
+      <div id="globe"><div id="gpop">Waiting for alerts…</div><div class="gtag">◎ SOC · Angers, France</div></div>
+      <div class="srcs">
+        <div class="leg"><span style="--c:#2fe28a">Auto-closed</span><span style="--c:#ffb020">Analyst review</span><span style="--c:#ff3b3b">Escalated</span></div>
+        <h3>Top sources so far</h3>
+        <ul id="srcs"></ul>
+        <p class="note">Source locations are simulated: French cities for usual logins, corporate VPN exits for VPN traffic, and other world cities for logins from a new country.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px;margin-bottom:40px}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel h2{font-size:20px;margin-bottom:10px}
+#feed{list-style:none;margin:0;padding:0;max-height:560px;overflow-y:auto}
+#feed li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 8px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+#feed li:hover,#feed li.sel{background:var(--bg)}
+#feed li:focus-visible{outline:3px solid var(--acc)}
+.dot{width:10px;height:10px;border-radius:50%}
+#feed .t{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#feed .s{font-size:13px;color:var(--mute)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.filters button{min-height:36px;padding:0 12px;font-size:14px}
+.filters .on{background:var(--ink);color:var(--bg)}
+.scale{position:relative;height:46px;margin:14px 0 4px;border-bottom:2px solid var(--ink)}
+.scale i{position:absolute;bottom:-2px;width:1px;height:10px;background:var(--ink)}
+.scale span{position:absolute;bottom:14px;font-size:13px;color:var(--mute);transform:translateX(-50%)}
+.zone{position:absolute;bottom:0;height:8px}
+.ptr{position:absolute;bottom:-2px;width:3px;height:44px;background:var(--acc);transition:left .4s;border-radius:2px}
+.ptr::after{content:attr(data-v);position:absolute;top:-4px;left:8px;font:600 15px Geist Mono,monospace;color:var(--acc);white-space:nowrap}
+.dhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline}
+.dhead h3{font-size:24px}
+.tag{font-size:13px;padding:3px 10px;border-radius:999px;color:#fff;background:var(--c)}
+.why{margin:10px 0;padding:10px 12px;border-left:4px solid var(--acc);background:var(--bg);border-radius:0 8px 8px 0;font-size:15px}
+.rs{display:grid;gap:6px;margin:8px 0 14px}
+.r{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.r .bar{position:relative;height:16px;background:var(--bg);border-radius:4px}
+.r .bar b{position:absolute;top:0;height:100%;border-radius:4px}
+.r .bar::before{content:'';position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mute)}
+.ctx{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:6px 0 14px}
+.ctx div{background:var(--bg);border-radius:6px;padding:6px 8px;font-size:13px}
+.ctx b{display:block;font-size:15px;font-weight:500}
+.fb{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fb .on{border-color:var(--acc);color:var(--acc)}
+</style>
+<section class="wrap two">
+  <div class="panel">
+    <h2>Live feed</h2>
+    <div class="filters" id="filt">
+      <button data-f="ALL" class="on">All</button><button data-f="HUMAN_REVIEW">Review</button><button data-f="ESCALATE">Escalated</button><button data-f="AUTO_CLOSE">Closed</button>
+    </div>
+    <ul id="feed"></ul>
+  </div>
+  <div class="panel" id="detail"><h2>Investigate alert</h2><p class="note">Click an alert in the feed.</p></div>
+</section>
+
+<style>
+.band{background:var(--ink);color:var(--bg);padding:40px 0}
+.band h2{font-size:clamp(26px,3.5vw,38px);max-width:22ch}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:22px}
+.kpis div{border-top:2px solid var(--bg);padding-top:10px}
+.kpis .num{font-size:clamp(30px,4.5vw,46px);display:block}
+.kpis .num.a{color:var(--acc)}
+.kpis small{font-size:14px;opacity:.8}
+@media(max-width:700px){.kpis{grid-template-columns:1fr 1fr}}
+.band .note{color:inherit;opacity:.7;margin-top:18px}
+</style>
+<section class="band">
+  <div class="wrap">
+    <h2 id="head">Results</h2>
+    <div class="kpis" id="kpis"></div>
+    <p class="note">Measured on the 4,000 most recent alerts, which the model never saw. Synthetic data; real SOC data would be noisier.</p>
+  </div>
+</section>
+
+<style>
+.idn{padding:40px 0}
+.idn h2{font-size:clamp(24px,3vw,32px)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--bad);border-radius:12px;padding:16px;cursor:pointer;text-align:left;min-height:auto;display:block;width:100%}
+.card h3{font-size:18px}.card p{margin:6px 0 0;font-size:15px}
+.card.on{border-color:var(--acc)}
+.tl{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.tl li{display:grid;grid-template-columns:190px 110px 1fr;gap:10px;font-size:14px;padding:6px 10px;border-radius:6px;background:var(--card)}
+.tl li.deny{border-left:4px solid var(--bad)}.tl li.ok{border-left:4px solid var(--ok)}
+@media(max-width:560px){.tl li{grid-template-columns:1fr 1fr}.tl li span:first-child{grid-column:1/-1}}
+</style>
+<section class="wrap idn">
+  <h2>Identity attacks caught in raw sign-in logs</h2>
+  <p class="note" id="idnote"></p>
+  <div class="cards" id="idcards"></div>
+  <ul class="tl" id="tl"></ul>
+</section>
+
+<style>
+.how{padding:0 0 48px}
+.how h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.steps div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.steps h3{font-size:17px;margin-bottom:6px}.steps p{margin:0;font-size:15px;color:var(--mute)}
+@media(max-width:760px){.steps{grid-template-columns:1fr}}
+footer{border-top:1px solid var(--line);padding:18px 0 30px;font-size:14px;color:var(--mute)}
+footer a{color:var(--ink)}
+</style>
+<section class="wrap how">
+  <h2>How it decides</h2>
+  <div class="steps">
+    <div><h3>1. Rules first</h3><p>Four rules close patterns the SOC already verified: corporate VPN, password typos, approved changes, backup jobs. A rule can never close an alert with a malicious hash, a bad IP or related alerts.</p></div>
+    <div><h3>2. Model with reasons</h3><p>LightGBM scores 17 context features. Below 0.5% attack probability it closes, at 30% or more it escalates, anything between goes to an analyst. SHAP shows the top 4 reasons.</p></div>
+    <div><h3>3. Analysts teach it</h3><p>Every analyst verdict is stored and added to the next training run, so the model learns this SOC's normal.</p></div>
+  </div>
+</section>
+<footer class="wrap">TrustTriage · Python, LightGBM, SHAP, FastAPI · <a href="https://github.com/sudheer898/trusttriage">Source code on GitHub</a></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COL={AUTO_CLOSE:'var(--ok)',HUMAN_REVIEW:'var(--warn)',ESCALATE:'var(--bad)'};
+const NAME={AUTO_CLOSE:'Auto-closed',HUMAN_REVIEW:'Analyst review',ESCALATE:'Escalated'};
+const CTX={hour:'Hour',src_ip_reputation:'IP abuse score',new_country:'New country',vpn_ip:'Corporate VPN',failed_logins:'Failed logins',mfa_denies:'MFA denials',bytes_out_mb:'Data out (MB)',parent_process:'Parent process',vt_detections:'VirusTotal hits',change_ticket_open:'Change ticket',asset_criticality:'Asset criticality',user_prior_alerts_30d:'User alerts 30d',related_alerts_24h:'Related alerts 24h'};
+
+const G=(()=>{const el=$('#globe'),HEX={AUTO_CLOSE:0x2fe28a,HUMAN_REVIEW:0xffb020,ESCALATE:0xff3b3b},CSSC={AUTO_CLOSE:'#2fe28a',HUMAN_REVIEW:'#ffb020',ESCALATE:'#ff3b3b'};
+  const src={};let marks=[],arcs=[],ok=typeof THREE!=='undefined';
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const srcList=()=>{const top=Object.entries(src).sort((x,y)=>y[1].n-x[1].n).slice(0,8);
+    $('#srcs').innerHTML=top.length?top.map(([c,v])=>`<li><span>${esc(c)}</span><span class="num">${v.n} · <b style="color:#ff3b3b">${v.ESCALATE}</b> esc</span><span class="sb">${['AUTO_CLOSE','HUMAN_REVIEW','ESCALATE'].map(k=>`<i style="width:${v[k]/v.n*100}%;background:${CSSC[k]}"></i>`).join('')}</span></li>`).join(''):'<li class="num">No alerts yet</li>'};
+  if(!ok){el.insertAdjacentHTML('beforeend','<p style="padding:20px">3D view could not load.</p>');return{add:(a)=>{const c=a.geo[0];src[c]=src[c]||{n:0,AUTO_CLOSE:0,HUMAN_REVIEW:0,ESCALATE:0};src[c].n++;src[c][a.d]++;srcList()},clear:()=>{for(const k in src)delete src[k];srcList()}}}
+  const R=1,scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,.1,100);cam.position.set(0,0.3,4.1);cam.lookAt(0,0,0);
+  const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));el.prepend(ren.domElement);
+  const world=new THREE.Group();scene.add(world);
+  const v3=(lat,lon,r=R)=>{const p=(90-lat)*Math.PI/180,t=(lon+180)*Math.PI/180;return new THREE.Vector3(-r*Math.sin(p)*Math.cos(t),r*Math.cos(p),r*Math.sin(p)*Math.sin(t))};
+  world.add(new THREE.Mesh(new THREE.SphereGeometry(R*.995,48,48),new THREE.MeshBasicMaterial({color:0x032029})));
+  world.add(new THREE.Mesh(new THREE.SphereGeometry(R*1.12,48,48),new THREE.MeshBasicMaterial({color:0x00e5ff,transparent:true,opacity:.06,side:THREE.BackSide,blending:THREE.AdditiveBlending})));
+  for(let lat=-60;lat<=60;lat+=30){const pts=[];for(let lon=-180;lon<=180;lon+=4)pts.push(v3(lat,lon,R*1.002));world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:.12})))}
+  for(let lon=-180;lon<180;lon+=30){const pts=[];for(let lat=-90;lat<=90;lat+=4)pts.push(v3(lat,lon,R*1.002));world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x00e5ff,transparent:true,opacity:.08})))}
+  const HQ=v3(47.47,-0.55,R*1.01);
+  const hq=new THREE.Mesh(new THREE.SphereGeometry(.022,16,16),new THREE.MeshBasicMaterial({color:0xffffff}));hq.position.copy(HQ);world.add(hq);
+  const hqRing=new THREE.Mesh(new THREE.RingGeometry(.03,.042,32),new THREE.MeshBasicMaterial({color:0x7fe9ff,transparent:true,side:THREE.DoubleSide}));hqRing.position.copy(HQ);hqRing.lookAt(HQ.clone().multiplyScalar(2));world.add(hqRing);
+  fetch('land.json').then(r=>r.json()).then(L=>{const g=new THREE.BufferGeometry().setFromPoints(L.map(([a,b])=>v3(a,b,R*1.003)));
+    world.add(new THREE.Points(g,new THREE.PointsMaterial({color:0x34e4ff,size:.022,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false})))}).catch(()=>{});
+  world.rotation.y=-1.85;world.rotation.x=.55;
+  const size=()=>{const w=el.clientWidth,h=el.clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()};const ro=new ResizeObserver(size);ro.observe(el);
+  let drag=null,vy=still?0:.0016,vis=true;
+  el.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId)});
+  el.addEventListener('pointermove',e=>{if(!drag)return;world.rotation.y+=(e.clientX-drag[0])*.006;world.rotation.x=Math.max(-1,Math.min(1,world.rotation.x+(e.clientY-drag[1])*.004));drag=[e.clientX,e.clientY]});
+  el.addEventListener('pointerup',()=>drag=null);el.addEventListener('pointercancel',()=>drag=null);
+  const io=new IntersectionObserver(es=>{vis=es[0].isIntersecting});io.observe(el);
+  function add(a,gap){const c=a.geo[0];src[c]=src[c]||{n:0,AUTO_CLOSE:0,HUMAN_REVIEW:0,ESCALATE:0};src[c].n++;src[c][a.d]++;srcList();
+    $('#gpop').innerHTML=`<b style="color:${CSSC[a.d]}">●</b> ${esc(a.type.replace(/_/g,' '))} from ${esc(c)} · ${NAME[a.d]}`;
+    const col=HEX[a.d],p=v3(a.geo[1],a.geo[2],R*1.01);
+    const m=new THREE.Mesh(new THREE.SphereGeometry(a.d==='ESCALATE'?.022:.014,12,12),new THREE.MeshBasicMaterial({color:col,transparent:true}));m.position.copy(p);world.add(m);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(.02,.03,32),new THREE.MeshBasicMaterial({color:col,transparent:true,side:THREE.DoubleSide}));ring.position.copy(p);ring.lookAt(p.clone().multiplyScalar(2));world.add(ring);
+    marks.push({m,ring,t:0});
+    if(p.distanceTo(HQ)>.02){const mid=p.clone().add(HQ).multiplyScalar(.5),h=1+p.distanceTo(HQ)*.45;mid.normalize().multiplyScalar(R*h);
+      const curve=new THREE.QuadraticBezierCurve3(p,mid,HQ),pts=curve.getPoints(64),g=new THREE.BufferGeometry().setFromPoints(pts);g.setDrawRange(0,0);
+      const line=new THREE.Line(g,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.95,blending:THREE.AdditiveBlending}));world.add(line);arcs.push({line,g,t:0,dur:Math.max(gap/16.7*.9,20)})}
+    while(marks.length>160){const o=marks.shift();world.remove(o.m,o.ring)}
+    while(arcs.length>40){const o=arcs.shift();world.remove(o.line);o.g.dispose()}}
+  function clear(){for(const o of marks)world.remove(o.m,o.ring);for(const o of arcs){world.remove(o.line);o.g.dispose()}marks=[];arcs=[];for(const k in src)delete src[k];srcList();$('#gpop').textContent='Waiting for alerts…'}
+  let tick=0;(function loop(){requestAnimationFrame(loop);if(!vis)return;tick++;if(!drag)world.rotation.y+=vy;
+    const s=1+.35*Math.sin(tick*.08);hqRing.scale.set(s,s,s);
+    for(const o of marks){o.t++;const k=Math.min(o.t/60,1);o.ring.scale.setScalar(1+k*2.2);o.ring.material.opacity=1-k;o.m.material.opacity=Math.max(.35,1-o.t/900)}
+    for(const o of arcs){o.t++;const k=o.t/o.dur;o.g.setDrawRange(0,Math.min(65,Math.ceil(k*65)));if(k>1)o.line.material.opacity=Math.max(.12,.95-(k-1)*.25)}
+    ren.render(scene,cam)})();
+  srcList();return{add,clear}})();
+let A=[],M=null,i=0,speed=1,playing=true,timer=null,seen=[],filter='ALL',sel=null,cnt,fb={};
+try{fb=JSON.parse(localStorage.getItem('tt-fb')||'{}')}catch(e){}
+const reset=()=>{G.clear();i=0;seen=[];cnt={AUTO_CLOSE:0,HUMAN_REVIEW:0,ESCALATE:0,rules:0,model:0};$('#feed').innerHTML='';paint()};
+const paint=()=>{const n=seen.length;$('#cIn').textContent=n;$('#cRules').textContent=cnt.rules;$('#cModel').textContent=cnt.model;
+  for(const k of ['AUTO_CLOSE','HUMAN_REVIEW','ESCALATE'])$('#k'+k).textContent=cnt[k];
+  $('#share').textContent=n?`Queue handled automatically: ${Math.round(cnt.AUTO_CLOSE/n*100)}% of ${n}`:'Queue handled automatically: –'};
+const flash=(el,cls,ms)=>{el.classList.add(cls);setTimeout(()=>el.classList.remove(cls),ms)};
+const row=a=>`<li tabindex="0" data-id="${esc(a.id)}" data-d="${a.d}" ${filter!=='ALL'&&filter!==a.d?'hidden':''}><span class="dot" style="background:${COL[a.d]}"></span><div><div class="t">${esc(a.type.replace(/_/g,' '))} · ${esc(a.user)}</div><div class="s">${esc(a.ts)} · ${NAME[a.d]}${a.layer.startsWith('rules')?' by rule':''}</div></div><span class="num">${(a.p*100).toFixed(a.p<.1?1:0)}%</span></li>`;
+const step=()=>{if(i>=A.length){playing=false;$('#play').textContent='Replay';$('#play').classList.remove('on');return}
+  const a=A[i++],gap=1100/speed;seen.push(a);
+  $('#chip').textContent=`${a.id} · ${a.type.replace(/_/g,' ')}`;flash($('#nIn'),'on',gap*.5);
+  const viaRule=a.layer.startsWith('rules');
+  setTimeout(()=>{flash($('#nRules'),'on',gap*.4);if(viaRule)cnt.rules++;paint()},gap*.2);
+  if(!viaRule)setTimeout(()=>{flash($('#nModel'),'on',gap*.4);cnt.model++;paint()},gap*.45);
+  setTimeout(()=>{cnt[a.d]++;flash($('#b'+a.d),'hit',gap*.6);$('#feed').insertAdjacentHTML('afterbegin',row(a));
+    const f=$('#feed');while(f.children.length>120)f.lastChild.remove();paint();
+    if(!sel&&a.d==='HUMAN_REVIEW')show(a);G.add(a,gap)},gap*.7);
+  timer=setTimeout(step,gap)};
+const play=()=>{clearTimeout(timer);if(playing)timer=setTimeout(step,200)};
+$('#play').onclick=e=>{if(i>=A.length){reset();playing=true}else playing=!playing;e.target.textContent=playing?'Pause':'Play';e.target.classList.toggle('on',playing);play()};
+$('#reset').onclick=()=>{clearTimeout(timer);reset();sel=null;playing=true;$('#play').textContent='Pause';$('#play').classList.add('on');play()};
+$$('.sp').forEach(b=>b.onclick=()=>{speed=+b.dataset.s;$$('.sp').forEach(x=>x.classList.toggle('on',x===b))});
+$$('#filt button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;$$('#filt button').forEach(x=>x.classList.toggle('on',x===b));$$('#feed li').forEach(li=>li.hidden=filter!=='ALL'&&li.dataset.d!==filter)});
+const pick=e=>{const li=e.target.closest('li');if(!li)return;const a=A.find(x=>x.id===li.dataset.id);if(a)show(a)};
+$('#feed').addEventListener('click',pick);$('#feed').addEventListener('keydown',e=>{if(e.key==='Enter')pick(e)});
+const pos=p=>{const t=[0,.005,.3,1],x=[0,12,62,100];for(let k=1;k<4;k++)if(p<=t[k])return x[k-1]+(p-t[k-1])/(t[k]-t[k-1])*(x[k]-x[k-1]);return 100};
+function show(a){sel=a.id;$$('#feed li').forEach(li=>li.classList.toggle('sel',li.dataset.id===a.id));
+  const mx=Math.max(...a.r.map(r=>Math.abs(r.i)),.01),f=fb[a.id];
+  $('#detail').innerHTML=`<h2>Investigate alert</h2>
+  <div class="dhead"><h3>${esc(a.type.replace(/_/g,' '))}</h3><span class="tag" style="--c:${COL[a.d]}">${NAME[a.d]}</span><span class="note">${esc(a.id)} · ${esc(a.user)} (${esc(a.role.replace('_',' '))}) · ${esc(a.ts)}</span></div>
+  <div class="scale"><div class="zone" style="left:0;width:12%;background:var(--ok)"></div><div class="zone" style="left:12%;width:50%;background:var(--warn)"></div><div class="zone" style="left:62%;width:38%;background:var(--bad)"></div>
+   <i style="left:12%"></i><i style="left:62%"></i><span style="left:6%">close</span><span style="left:37%">review</span><span style="left:81%">escalate</span>
+   <div class="ptr" style="left:calc(${pos(a.p)}% - 1px)" data-v="${(a.p*100).toFixed(a.p<.1?1:0)}%"></div></div>
+  <div class="note">P(attack) scale: auto-close below 0.5%, escalate at 30% and above</div>
+  <div class="why">${esc(a.why)}</div>
+  <b>Why the model thinks so</b> <span class="note">· red pushes towards attack, green towards noise</span>
+  <div class="rs">${a.r.map(r=>`<div class="r"><span>${esc(r.t)}</span><span class="bar"><b style="${r.i>0?'left:50%':'right:50%'};width:${Math.abs(r.i)/mx*50}%;background:${r.i>0?'var(--bad)':'var(--ok)'}"></b></span></div>`).join('')}</div>
+  <b>Context an analyst would check</b>
+  <div class="ctx">${Object.entries(a.ctx).map(([k,v])=>`<div>${CTX[k]}<b>${esc(v)}</b></div>`).join('')}</div>
+  <b>Your verdict as analyst</b>
+  <div class="fb" style="margin-top:8px">${['TruePositive','BenignPositive','FalsePositive'].map(l=>`<button data-l="${l}" class="${f===l?'on':''}">${l}</button>`).join('')}</div>
+  <p class="note" id="fbmsg">${f?msg(a,f):`Model suggests ${esc(a.v)}. Analyst label in the dataset: ${esc(a.label)}.`}</p>`;
+  $$('#detail .fb button').forEach(b=>b.onclick=()=>{fb[a.id]=b.dataset.l;try{localStorage.setItem('tt-fb',JSON.stringify(fb))}catch(e){}show(a)});
+  if(innerWidth<900)$('#detail').scrollIntoView({behavior:'smooth',block:'start'})}
+function msg(a,f){const n=Object.keys(fb).length,ok=Object.entries(fb).filter(([id,l])=>{const x=A.find(y=>y.id===id);return x&&x.v===l}).length;
+  return `${f===a.v?'Model agreed with you.':'Model was wrong here: in the full tool, this verdict goes into the next training run.'} Your agreement with the model so far: ${ok} of ${n}.`}
+function kpis(){const m=M.metrics,pc=(x,d=0)=>(x*100).toFixed(d)+'%';
+  $('#head').textContent=`${pc(m.auto_closed_share)} of alerts closed with no analyst, ${pc(m.attacks_reaching_a_human,1)} of attacks still reach a human`;
+  $('#kpis').innerHTML=[[pc(m.auto_closed_share),'of alerts auto-closed',1],[`${m.attacks_auto_closed} of ${m.labelled_attacks}`,'attacks wrongly auto-closed'],
+  [pc(m.escalation_precision,1),'of escalations were real attacks'],[pc(m.verdict_report.TruePositive.recall),'of attacks recognised by the verdict']]
+  .map(v=>`<div><span class="num ${v[2]?'a':''}">${v[0]}</span><small>${v[1]}</small></div>`).join('')}
+function ident(){const d=M.ident;$('#idnote').textContent=`${d.n_events} sign-in events from ${d.n_users} users, with a few attacks planted. A user who denies 2 pushes by mistake is correctly ignored.`;
+  $('#idcards').innerHTML=d.det.map((x,k)=>`<button class="card${k?'':' on'}" data-u="${esc(x.user)}"><h3>${esc(x.detection)} · ${esc(x.user)}</h3><p>${esc(x.detail)}</p><p class="note">${esc(x.timestamp)} · ${esc(x.severity)} severity</p></button>`).join('');
+  const tl=u=>{$('#tl').innerHTML=d.events.filter(e=>e.user===u).slice(-12).map(e=>`<li class="${e.event==='mfa_deny'?'deny':'ok'}"><span class="num">${esc(e.ts)}</span><span>${esc(e.city)}</span><span>${e.event==='mfa_deny'?'MFA push denied':'Signed in (MFA approved)'}</span></li>`).join('')};
+  $$('.card').forEach(c=>c.onclick=()=>{$$('.card').forEach(x=>x.classList.toggle('on',x===c));tl(c.dataset.u)});
+  if(d.det.length)tl(d.det[0].user)}
+Promise.all([fetch('alerts.json').then(r=>r.json()),fetch('meta.json').then(r=>r.json())]).then(([a,m])=>{A=a;M=m;kpis();ident();reset();play()}).catch(()=>{$('#chip').textContent='Could not load the demo data.'});
+}
+</script>
+</body>
+</html>
